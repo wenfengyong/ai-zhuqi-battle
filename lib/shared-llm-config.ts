@@ -38,6 +38,7 @@ export function readSharedLLMConfig(fallback?: Partial<SideConfigInput>): SideCo
   const apiKey = readText(LEGACY_GLOBAL_KEYS.apiKey) || fallback?.apiKey || "";
 
   return {
+    aiType: "llm",
     apiUrl,
     model,
     apiKey,
@@ -64,8 +65,9 @@ export function readSharedLLMConfigBySide(
   const apiUrl = readText(keys.apiUrl) || fallback?.apiUrl?.trim() || legacy.apiUrl || DEFAULT_BASE_URL;
   const model = readText(keys.model) || fallback?.model?.trim() || legacy.model || DEFAULT_MODEL;
   const apiKey = readText(keys.apiKey) || fallback?.apiKey || legacy.apiKey || "";
+  const aiType = fallback?.aiType || legacy.aiType;
 
-  return { apiUrl, model, apiKey };
+  return { aiType, apiUrl, model, apiKey };
 }
 
 export function writeSharedLLMConfigBySide(side: SharedLLMSide, config: SideConfigInput): void {

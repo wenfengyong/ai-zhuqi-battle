@@ -1,4 +1,4 @@
-import type { EffectiveSideConfig, MoveHistoryItem, SideConfigInput } from "../../lib/gomoku/types";
+import type { AIType, EffectiveSideConfig, MoveHistoryItem, SideConfigInput } from "../../lib/gomoku/types";
 import { DEFAULT_BASE_URL, DEFAULT_MODEL } from "../../lib/gomoku/types";
 
 interface SideConfigPanelProps {
@@ -18,6 +18,8 @@ export function SideConfigPanel({
   thoughts,
   isThinking,
 }: SideConfigPanelProps) {
+  const isLocal = config.aiType === "local";
+
   return (
     <section className="sidePanel">
       <h2>{sideName} AI</h2>
@@ -26,38 +28,61 @@ export function SideConfigPanel({
         {effective.ready ? "已就绪" : "未就绪"}
       </p>
 
-      <p className="source">配置来源：仅当前面板输入</p>
+      <div className="aiTypeSelector">
+        <button
+          className={isLocal ? "active" : ""}
+          onClick={() => onChange({ aiType: "local" as AIType })}
+          type="button"
+        >
+          本地 AI
+        </button>
+        <button
+          className={!isLocal ? "active" : ""}
+          onClick={() => onChange({ aiType: "llm" as AIType })}
+          type="button"
+        >
+          大模型
+        </button>
+      </div>
 
-      <label>
-        API URL
-        <input
-          value={config.apiUrl}
-          onChange={(event) => onChange({ apiUrl: event.target.value })}
-          placeholder={DEFAULT_BASE_URL}
-        />
-      </label>
+      {isLocal ? (
+        <p className="source">使用内置 Minimax 算法，无需配置</p>
+      ) : (
+        <>
+          <p className="source">配置来源：仅当前面板输入</p>
 
-      <label>
-        模型
-        <input
-          value={config.model}
-          onChange={(event) => onChange({ model: event.target.value })}
-          placeholder={DEFAULT_MODEL}
-        />
-      </label>
+          <label>
+            API URL
+            <input
+              value={config.apiUrl}
+              onChange={(event) => onChange({ apiUrl: event.target.value })}
+              placeholder={DEFAULT_BASE_URL}
+            />
+          </label>
 
-      <label>
-        API Key
-        <input
-          type="password"
-          autoComplete="new-password"
-          value={config.apiKey}
-          onChange={(event) => onChange({ apiKey: event.target.value })}
-          placeholder="sk-..."
-        />
-      </label>
+          <label>
+            模型
+            <input
+              value={config.model}
+              onChange={(event) => onChange({ model: event.target.value })}
+              placeholder={DEFAULT_MODEL}
+            />
+          </label>
 
-      <p className="hint">按阵营共享：黑方一套、白方一套（跨五子棋/象棋同步）。</p>
+          <label>
+            API Key
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={config.apiKey}
+              onChange={(event) => onChange({ apiKey: event.target.value })}
+              placeholder="sk-..."
+            />
+          </label>
+
+          <p className="hint">按阵营共享：黑方一套、白方一套（跨五子棋/象棋同步）。</p>
+        </>
+      )}
 
       <div className="thoughtSection">
         <h3>思考过程</h3>
@@ -69,7 +94,7 @@ export function SideConfigPanel({
           <div className="thoughtList">
             {thoughts.map((item) => (
               <article key={`${item.turn}-${item.row}-${item.col}`} className="thoughtItem">
-                <p className="thoughtHead">第 {item.turn} 手 · {item.model || "LLM"}</p>
+                <p className="thoughtHead">第 {item.turn} 手 · {item.model || (isLocal ? "本地AI" : "LLM")}</p>
                 <p className="thoughtMove">
                   落子：({item.row}, {item.col})
                 </p>

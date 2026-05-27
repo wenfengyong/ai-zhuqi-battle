@@ -101,10 +101,19 @@ export default function ChessClient() {
 
   const effectiveConfig = useMemo<{ white: EffectiveSideConfig; black: EffectiveSideConfig }>(() => {
     const build = (input: SideConfigInput): EffectiveSideConfig => {
+      if (input.aiType === "local") {
+        return {
+          aiType: "local",
+          model: "本地AI（暂不支持）",
+          ready: false,
+        };
+      }
+
       const apiUrl = input.apiUrl.trim();
       const model = input.model.trim();
       const ready = Boolean(apiUrl && model && input.apiKey.trim());
       return {
+        aiType: "llm",
         model,
         ready,
       };

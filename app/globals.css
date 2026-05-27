@@ -263,6 +263,27 @@ input[type="range"] {
   cursor: not-allowed;
 }
 
+.aiTypeSelector {
+  display: flex;
+  gap: 8px;
+}
+
+.aiTypeSelector button {
+  flex: 1;
+  padding: 6px 10px;
+  font-size: 13px;
+  background: rgba(148, 176, 199, 0.14);
+  border: 1px solid rgba(153, 182, 207, 0.34);
+  border-radius: 8px;
+  color: var(--text-dim);
+}
+
+.aiTypeSelector button.active {
+  background: linear-gradient(180deg, #f7cb78, #eba53b);
+  color: #162432;
+  border-color: rgba(162, 108, 36, 0.9);
+}
+
 button {
   cursor: pointer;
   border: 0;

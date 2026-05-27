@@ -4,13 +4,17 @@ import type { Board } from "../game";
 export const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 export const DEFAULT_MODEL = "gpt-4.1-mini";
 
+export type AIType = "local" | "llm";
+
 export interface SideConfigInput {
+  aiType: AIType;
   apiUrl: string;
   model: string;
   apiKey: string;
 }
 
 export interface EffectiveSideConfig {
+  aiType: AIType;
   model: string;
   ready: boolean;
 }

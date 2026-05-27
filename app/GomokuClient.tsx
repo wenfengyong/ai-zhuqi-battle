@@ -25,6 +25,7 @@ import {
   type Player,
 } from "../lib/game";
 import { pickFallbackMove } from "../lib/gomoku/fallback";
+import { computeLocalAIMove } from "../lib/gomoku/local-ai";
 import { requestLLMCompletion } from "../lib/gomoku/llm-client";
 import { parseMoveFromLLMText } from "../lib/gomoku/move-parser";
 import { buildMovePrompt } from "../lib/gomoku/prompt";
@@ -79,6 +80,7 @@ export default function GomokuClient() {
   } = useSharedSideLLMConfig({
     blackStorageKey: AI_CONFIG_STORAGE_KEYS.black,
     whiteStorageKey: AI_CONFIG_STORAGE_KEYS.white,
+    defaultAiType: "local",
   });
 
   // PvP 模式不需要 AI 配置，但需要知道当前玩家是否有合法配置（用于显示）
@@ -95,10 +97,19 @@ export default function GomokuClient() {
 
   const effectiveConfig = useMemo<EffectiveConfig>(() => {
     const build = (input: SideConfigInput): EffectiveSideConfig => {
+      if (input.aiType === "local") {
+        return {
+          aiType: "local",
+          model: "本地AI",
+          ready: true,
+        };
+      }
+
       const apiUrl = input.apiUrl.trim();
       const model = input.model.trim();
       const ready = Boolean(apiUrl && model && input.apiKey.trim());
       return {
+        aiType: "llm",
         model,
         ready,
       };
@@ -110,8 +121,10 @@ export default function GomokuClient() {
     };
   }, [blackAI, whiteAI]);
 
-  const activeModel = currentPlayer === BLACK ? effectiveConfig.black.model : effectiveConfig.white.model;
-  const currentSideReady = currentPlayer === BLACK ? effectiveConfig.black.ready : effectiveConfig.white.ready;
+  const currentSideConfig = currentPlayer === BLACK ? effectiveConfig.black : effectiveConfig.white;
+  const activeModel = currentSideConfig.model;
+  const currentSideReady = currentSideConfig.ready;
+  const isCurrentLocalAI = currentSideConfig.aiType === "local";
 
   const blackThoughts = useMemo(
     () =>
@@ -317,8 +330,6 @@ export default function GomokuClient() {
       return;
     }
 
-    // 单人模式：如果是玩家的回合，跳过 AI 逻辑
-    // PvP 模式：不需要 AI 逻辑
     if ((isSingle && currentPlayer === playerSide) || isPvP) {
       return;
     }
@@ -331,8 +342,42 @@ export default function GomokuClient() {
 
     const player = currentPlayer;
     const currentBoard = board;
-    const currentHistory = moveHistory;
     const sideInput = player === BLACK ? blackAI : whiteAI;
+    const isLocalAI = sideInput.aiType === "local";
+
+    if (isLocalAI) {
+      const timerId = setTimeout(() => {
+        setThinking(true);
+        setError("");
+
+        try {
+          const result = computeLocalAIMove(currentBoard, player);
+
+          if (!isLegalMove(currentBoard, result.row, result.col)) {
+            setError("本地AI计算结果非法");
+            setThinking(false);
+            return;
+          }
+
+          commitMove(currentBoard, result.row, result.col, player, {
+            reason: result.reason || "本地AI落子",
+            thinking: result.thinking || "",
+            model: "本地AI",
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "未知错误";
+          setError(`本地AI计算失败：${message}`);
+        } finally {
+          setThinking(false);
+        }
+      }, speedMs);
+
+      return () => {
+        clearTimeout(timerId);
+      };
+    }
+
+    const currentHistory = moveHistory;
     const side = sideFromPlayer(player);
     const currentConversation = aiConversations[side];
     const controller = new AbortController();
@@ -399,7 +444,6 @@ export default function GomokuClient() {
         }
 
         const message = err instanceof Error ? err.message : "未知错误";
-        // 检测是否为可重试的错误（如 JSON 解析错误、API 错误等）
         const isRetryableError = message.includes("JSON") || message.includes("API") || message.includes("400") || message.includes("500") || message.includes("502") || message.includes("timeout");
         if (isRetryableError) {
           setRetryCount((prev) => prev + 1);
@@ -447,38 +491,39 @@ export default function GomokuClient() {
         return "请选择模式并点击开始对战";
       }
       if (!effectiveConfig.black.ready || !effectiveConfig.white.ready) {
-        return "请先配置黑白双方 API URL / Model / API Key，然后点击开始对战";
+        return "请先配置双方 AI（本地AI无需配置，大模型需填写 API 信息）";
       }
       return "已就绪，点击「开始对战」";
     }
 
-    // 单人模式
     if (isSingle) {
       if (currentPlayer === playerSide) {
         return "轮到你了，点击棋盘落子";
       }
       if (thinking) {
-        return `AI（${activeModel}）思考中...`;
+        return isCurrentLocalAI ? "本地AI思考中..." : `AI（${activeModel}）思考中...`;
       }
-      return `AI（${activeModel}）等待落子`;
+      return isCurrentLocalAI ? "本地AI等待落子" : `AI（${activeModel}）等待落子`;
     }
 
-    // PvP 模式
     if (isPvP) {
       return `轮到${playerLabel(currentPlayer)}，点击棋盘落子`;
     }
 
-    // 双 AI 模式
     if (thinking) {
-      return `${playerLabel(currentPlayer)}（${activeModel}）思考中...`;
+      return isCurrentLocalAI
+        ? `${playerLabel(currentPlayer)}（本地AI）思考中...`
+        : `${playerLabel(currentPlayer)}（${activeModel}）思考中...`;
     }
 
     if (!currentSideReady) {
       return `${playerLabel(currentPlayer)}未配置完整参数`;
     }
 
-    return `${playerLabel(currentPlayer)}（${activeModel}）等待落子`;
-  }, [activeModel, currentPlayer, currentSideReady, effectiveConfig.black.ready, effectiveConfig.white.ready, gameOver, isSingle, isPvP, started, thinking, winner, playerSide]);
+    return isCurrentLocalAI
+      ? `${playerLabel(currentPlayer)}（本地AI）等待落子`
+      : `${playerLabel(currentPlayer)}（${activeModel}）等待落子`;
+  }, [activeModel, currentPlayer, currentSideReady, effectiveConfig.black.ready, effectiveConfig.white.ready, gameOver, isCurrentLocalAI, isSingle, isPvP, started, thinking, winner, playerSide]);
 
   const boardSummary = useMemo(() => boardToCompactText(board), [board]);
 
@@ -494,13 +539,13 @@ export default function GomokuClient() {
       />
 
       <section className="centerPanel">
-        <h1>五子棋 · 双 LLM 对战</h1>
+        <h1>五子棋 · AI 对战</h1>
         <p className="sub">
           {isSingle
             ? `玩家 (${playerLabel(playerSide)}) vs AI，点击棋盘落子`
             : isPvP
             ? "双人对战，点击棋盘落子"
-            : "黑白双方均由 LLM 控制"}
+            : "黑白双方均由 AI 控制（本地算法 / 大模型）"}
         </p>
 
         <div className="modeSelector">
